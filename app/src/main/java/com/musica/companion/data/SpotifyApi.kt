@@ -25,7 +25,7 @@ object SpotifyApi {
         val bytes = ByteArray(48)
         Random.nextBytes(bytes)
         val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"
-        return bytes.joinToString("") { alphabet[it.toInt() and 0x3F] }
+        return bytes.joinToString("") { alphabet[it.toInt() and 0x3F].toString() }
     }
 
     fun codeChallenge(verifier: String): String {

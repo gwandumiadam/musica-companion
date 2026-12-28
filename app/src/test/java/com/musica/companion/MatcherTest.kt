@@ -75,6 +75,7 @@ class MatcherTest {
             track("Track 2", "Artist A", "Album X"),
             track("Track 3", "Artist A", "Album X"),
             track("Track 1", "Artist B", "Album Y"),
+            track("Track 9", "Artist C", "Album Z"),
         )
         val files = listOf(
             local("Track 1", "Artist A", "Album X"),
@@ -82,10 +83,11 @@ class MatcherTest {
             local("Track 1", "Artist B", "Album Y"),
         )
         val albums = Matcher.albumSummaries(Matcher.match(spotify, files))
-        assertEquals(2, albums.size)
+        assertEquals(3, albums.size)
         assertEquals(MatchStatus.OWNED, albums[0].status)
         assertEquals(2, albums[0].ownedTracks)
         assertEquals(3, albums[0].totalTracks)
-        assertEquals(MatchStatus.MISSING, albums[1].status)
+        assertEquals(MatchStatus.OWNED, albums[1].status)
+        assertEquals(MatchStatus.MISSING, albums[2].status)
     }
 }

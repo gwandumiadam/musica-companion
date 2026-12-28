@@ -28,7 +28,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.ExportNotes
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Refresh
@@ -91,7 +91,7 @@ fun AuditScreen(
                         Icon(Icons.Outlined.Refresh, contentDescription = "Rescan local music")
                     }
                     IconButton(onClick = onExport, enabled = report != null) {
-                        Icon(Icons.Outlined.ExportNotes, contentDescription = "Export checklist")
+                        Icon(Icons.Outlined.Download, contentDescription = "Export checklist")
                     }
                     IconButton(onClick = onImport, enabled = !busy) {
                         Icon(Icons.Outlined.CloudDownload, contentDescription = "Import Spotify library")
