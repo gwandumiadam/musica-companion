@@ -80,7 +80,7 @@ class MainActivity : ComponentActivity() {
 
                 if (showImport) {
                     ImportSheet(
-                        clientId = vm.clientId,
+                        clientId = state.clientId,
                         onClientIdChange = { vm.clientId = it },
                         onConnectSpotify = {
                             showImport = false

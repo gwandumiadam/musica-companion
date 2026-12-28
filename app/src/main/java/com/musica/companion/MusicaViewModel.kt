@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import java.io.InputStream
 
 data class UiState(
+    val clientId: String = "",
     val snapshot: com.musica.companion.data.LibrarySnapshot? = null,
     val localFiles: List<LocalAudio> = emptyList(),
     val report: AuditReport? = null,
@@ -39,13 +40,17 @@ class MusicaViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     var clientId: String
-        get() = prefs.getString("spotify_client_id", "").orEmpty()
-        set(value) { prefs.edit().putString("spotify_client_id", value.trim()).apply() }
+        get() = _state.value.clientId
+        set(value) {
+            prefs.edit().putString("spotify_client_id", value.trim()).apply()
+            _state.value = _state.value.copy(clientId = value)
+        }
 
     init {
         val snapshot = repo.loadSnapshot()
         val local = repo.loadLocalCache()
         _state.value = UiState(
+            clientId = prefs.getString("spotify_client_id", "").orEmpty(),
             snapshot = snapshot,
             localFiles = local,
             report = snapshot?.let { repo.audit(it, local) },
@@ -90,7 +95,7 @@ class MusicaViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Starts the Spotify OAuth PKCE flow and returns the browser URL to open. */
     fun beginSpotifySignIn(): String? {
-        val id = clientId
+        val id = clientId.trim()
         if (id.isBlank()) {
             _state.value = _state.value.copy(status = "Add your Spotify Client ID first")
             return null
@@ -198,6 +203,7 @@ class MusicaViewModel(app: Application) : AndroidViewModel(app) {
         repo.clearSnapshot()
         val local = _state.value.localFiles
         _state.value = UiState(
+            clientId = clientId,
             localFiles = local,
             permissionNeeded = !LocalMusicScanner.hasPermission(getApplication()),
             status = "Spotify library cleared",
