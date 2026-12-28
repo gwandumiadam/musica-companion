@@ -1,0 +1,7 @@
+# Example import format: Artist - Title (one per line)
+# Also accepts: Artist, Title, Album
+Daft Punk - One More Time
+Daft Punk - Aerodynamic
+Kavinsky - Nightcall
+M83 - Midnight City
+Sigur Rós - Hoppípolla
