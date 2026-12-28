@@ -69,6 +69,15 @@ class MatcherTest {
     }
 
     @Test
+    fun titleOnlyImportStillMatchesLocalFile() {
+        val imported = track("Midnight City", "Unknown artist")
+        val file = local("Midnight City", "M83", "Hurry Up, We're Dreaming")
+        val results = Matcher.match(listOf(imported), listOf(file))
+        assertEquals(MatchStatus.OWNED, results[0].status)
+        assertEquals(file.path, results[0].matchedLocal?.path)
+    }
+
+    @Test
     fun albumSummariesAggregateCoverage() {
         val spotify = listOf(
             track("Track 1", "Artist A", "Album X"),

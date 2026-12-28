@@ -106,6 +106,7 @@ fun AuditScreen(
         if (report == null) {
             EmptyState(
                 modifier = Modifier.padding(padding).fillMaxSize(),
+                statusMessage = statusMessage,
                 onImport = onImport,
             )
             return@Scaffold
@@ -193,7 +194,7 @@ fun AuditScreen(
 }
 
 @Composable
-private fun EmptyState(modifier: Modifier, onImport: () -> Unit) {
+private fun EmptyState(modifier: Modifier, statusMessage: String?, onImport: () -> Unit) {
     Column(
         modifier = modifier.padding(32.dp),
         verticalArrangement = Arrangement.Center,
@@ -223,6 +224,15 @@ private fun EmptyState(modifier: Modifier, onImport: () -> Unit) {
             Icon(Icons.Outlined.CloudDownload, null)
             Spacer(Modifier.width(8.dp))
             Text("Import Spotify library")
+        }
+        if (!statusMessage.isNullOrBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                statusMessage,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
         }
         Spacer(Modifier.height(16.dp))
         Text(

@@ -131,7 +131,18 @@ object Matcher {
     fun score(spotify: TrackRef, local: LocalAudio): Double {
         val title = titleSimilarity(spotify.title, local.title)
         val artist = artistSimilarity(spotify.artist, local.artist)
-        var result = 0.68 * title + 0.32 * artist
+        val spotifyArtistUnknown = spotify.artist.isBlank() ||
+            spotify.artist.equals("Unknown artist", ignoreCase = true)
+        val localArtistUnknown = local.artist.isBlank() ||
+            local.artist.equals("Unknown artist", ignoreCase = true)
+
+        // When either side has no artist metadata, judge on title alone; otherwise
+        // artist disagreement protects against covers of the same song.
+        var result = if (spotifyArtistUnknown || localArtistUnknown) {
+            title
+        } else {
+            0.68 * title + 0.32 * artist
+        }
 
         // A matching album adds a small confidence boost.
         if (spotify.album.isNotBlank() && local.album.isNotBlank()) {
@@ -140,7 +151,9 @@ object Matcher {
         }
 
         // Same title by a completely different artist is usually a cover, not the track.
-        if (artist < 0.30) result = min(result, 0.58)
+        if (!spotifyArtistUnknown && !localArtistUnknown && artist < 0.30) {
+            result = min(result, 0.58)
+        }
 
         return min(1.0, result)
     }

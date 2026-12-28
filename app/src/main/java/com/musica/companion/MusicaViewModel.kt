@@ -77,18 +77,27 @@ class MusicaViewModel(app: Application) : AndroidViewModel(app) {
         }
         _state.value = _state.value.copy(busy = true, status = "Scanning local music…")
         viewModelScope.launch(Dispatchers.IO) {
-            val files = LocalMusicScanner.scan(app)
-            repo.saveLocalCache(files)
-            val snapshot = _state.value.snapshot
-            val report = snapshot?.let { repo.audit(it, files) }
-            withContext(Dispatchers.Main) {
-                _state.value = _state.value.copy(
-                    localFiles = files,
-                    report = report,
-                    busy = false,
-                    status = "Found ${files.size} local audio files",
-                    permissionNeeded = false,
-                )
+            try {
+                val files = LocalMusicScanner.scan(app)
+                repo.saveLocalCache(files)
+                val snapshot = _state.value.snapshot
+                val report = snapshot?.let { repo.audit(it, files) }
+                withContext(Dispatchers.Main) {
+                    _state.value = _state.value.copy(
+                        localFiles = files,
+                        report = report,
+                        busy = false,
+                        status = "Found ${files.size} local audio files",
+                        permissionNeeded = false,
+                    )
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    _state.value = _state.value.copy(
+                        busy = false,
+                        status = "Could not scan local music: ${e.message}",
+                    )
+                }
             }
         }
     }
@@ -123,7 +132,7 @@ class MusicaViewModel(app: Application) : AndroidViewModel(app) {
         _state.value = _state.value.copy(busy = true, status = "Reading your Spotify library…")
         viewModelScope.launch(Dispatchers.IO) {
             try {
-                val token = SpotifyApi.exchangeCode(clientId, code, verifier)
+                val token = SpotifyApi.exchangeCode(clientId.trim(), code, verifier)
                 val tracks = SpotifyApi.fetchLibrary(token) { progress ->
                     viewModelScope.launch(Dispatchers.Main) {
                         _state.value = _state.value.copy(status = progress)

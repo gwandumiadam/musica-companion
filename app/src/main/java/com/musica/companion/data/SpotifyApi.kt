@@ -97,21 +97,37 @@ object SpotifyApi {
             val albumName = album.optString("name")
             val tracks = album.optJSONObject("tracks")
             if (tracks != null) {
+                fun addAlbumTrack(t: JSONObject) {
+                    if (t.isNull("id")) return
+                    val id = t.optString("id")
+                    val title = t.optString("name")
+                    if (id.isBlank() || title.isBlank()) return
+                    byId.putIfAbsent(
+                        id,
+                        TrackRef("spotify:$id", title, albumArtists, albumName, ImportSource.SPOTIFY_API),
+                    )
+                }
+
+                // The album object already contains the first page of tracks.
+                tracks.optJSONArray("items")?.let { items ->
+                    for (i in 0 until items.length()) {
+                        items.optJSONObject(i)?.let { addAlbumTrack(it) }
+                    }
+                }
                 var next: String? = tracks.optString("next").takeIf { it != "null" && it.isNotBlank() }
                 while (next != null) {
-                    val page = JSONObject(httpGet(token, next).second)
-                    val items = page.optJSONArray("items")
-                    if (items != null) {
+                    val (status, body) = httpGet(token, next)
+                    if (status == 429) {
+                        Thread.sleep(1500)
+                        continue
+                    }
+                    if (status !in 200..299) {
+                        throw IllegalStateException("Spotify API returned HTTP $status")
+                    }
+                    val page = JSONObject(body)
+                    page.optJSONArray("items")?.let { items ->
                         for (i in 0 until items.length()) {
-                            val t = items.optJSONObject(i) ?: continue
-                            if (t.isNull("id")) continue
-                            val id = t.optString("id")
-                            val title = t.optString("name")
-                            if (id.isBlank() || title.isBlank()) continue
-                            byId.putIfAbsent(
-                                id,
-                                TrackRef("spotify:$id", title, albumArtists, albumName, ImportSource.SPOTIFY_API),
-                            )
+                            items.optJSONObject(i)?.let { addAlbumTrack(it) }
                         }
                     }
                     next = page.optString("next").takeIf { it != "null" && it.isNotBlank() }

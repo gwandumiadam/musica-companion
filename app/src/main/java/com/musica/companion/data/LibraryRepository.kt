@@ -58,7 +58,7 @@ class LibraryRepository(private val context: Context) {
             put("sourceLabel", snapshot.sourceLabel)
             put("tracks", arr)
         }
-        snapshotFile.writeText(root.toString(2))
+        writeAtomic(snapshotFile, root.toString(2))
     }
 
     fun clearSnapshot() {
@@ -99,7 +99,26 @@ class LibraryRepository(private val context: Context) {
                 },
             )
         }
-        localFile.writeText(arr.toString())
+        writeAtomic(localFile, arr.toString())
+    }
+
+    /** Write to a sibling temp file then rename, so a killed process never truncates the cache. */
+    private fun writeAtomic(file: File, content: String) {
+        val tmp = File(file.parentFile, "${file.name}.tmp")
+        try {
+            tmp.writeText(content)
+            if (!tmp.renameTo(file)) {
+                // Some filesystems require removing the target before renaming over it.
+                if (file.exists() && !file.delete()) {
+                    throw IllegalStateException("Could not replace ${file.name}")
+                }
+                if (!tmp.renameTo(file)) {
+                    throw IllegalStateException("Could not save ${file.name}")
+                }
+            }
+        } finally {
+            if (tmp.exists()) tmp.delete()
+        }
     }
 
     fun audit(snapshot: LibrarySnapshot, local: List<LocalAudio>): AuditReport {
