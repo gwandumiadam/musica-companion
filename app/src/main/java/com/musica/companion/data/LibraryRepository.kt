@@ -132,14 +132,7 @@ class LibraryRepository(private val context: Context) {
         )
     }
 
-    fun exportChecklist(results: List<MatchResult>): String = buildString {
-        appendLine("# Musica Companion - missing tracks (Artist - Title)")
-        appendLine("# Buy DRM-free copies on Bandcamp, Amazon MP3, Qobuz or iTunes Store")
-        appendLine()
-        results.filter { it.status != MatchStatus.OWNED }
-            .sortedWith(compareBy({ it.track.artist }, { it.track.title }))
-            .forEach { appendLine("${it.track.artist} - ${it.track.title}") }
-    }
+    fun exportChecklist(results: List<MatchResult>): String = Matcher.checklistText(results)
 }
 
 data class AuditReport(

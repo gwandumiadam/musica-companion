@@ -233,4 +233,25 @@ object Matcher {
             }
             .sortedWith(compareBy({ it.artist }, { it.album }))
     }
+
+    /** Shopping checklist: only confirmed MISSING tracks, with album names when known. */
+    fun checklistText(results: List<MatchResult>): String = buildString {
+        appendLine("# Musica Companion - missing tracks (Artist - Title - Album)")
+        appendLine("# Buy DRM-free copies on Bandcamp, Amazon MP3, Qobuz or iTunes Store")
+        appendLine()
+        results.filter { it.status == MatchStatus.MISSING }
+            .sortedWith(compareBy({ it.track.artist }, { it.track.title }))
+            .forEach { result ->
+                val album = result.track.album.takeIf {
+                    it.isNotBlank() && !it.equals("Unknown Album", ignoreCase = true)
+                }
+                appendLine(
+                    listOfNotNull(
+                        result.track.artist.takeIf { it.isNotBlank() },
+                        result.track.title,
+                        album,
+                    ).joinToString(" - "),
+                )
+            }
+    }
 }

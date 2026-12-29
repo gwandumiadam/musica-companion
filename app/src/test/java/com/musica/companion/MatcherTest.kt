@@ -2,6 +2,7 @@ package com.musica.companion
 
 import com.musica.companion.data.ImportSource
 import com.musica.companion.data.LocalAudio
+import com.musica.companion.data.MatchResult
 import com.musica.companion.data.MatchStatus
 import com.musica.companion.data.TrackRef
 import com.musica.companion.domain.Matcher
@@ -98,5 +99,19 @@ class MatcherTest {
         assertEquals(3, albums[0].totalTracks)
         assertEquals(MatchStatus.OWNED, albums[1].status)
         assertEquals(MatchStatus.MISSING, albums[2].status)
+    }
+
+    @Test
+    fun checklistIncludesOnlyMissingTracksAndAlbumNames() {
+        val results = listOf(
+            MatchResult(track("Nightcall", "Kavinsky", "OutRun"), MatchStatus.OWNED, 1.0),
+            MatchResult(track("Hallelujah", "Leonard Cohen", "Various Positions"), MatchStatus.MAYBE, 0.58),
+            MatchResult(track("Tick Tock", "Some Other Band", "Unknown Album"), MatchStatus.MISSING, 0.0),
+        )
+        val text = Matcher.checklistText(results)
+        assertTrue("unexpected checklist:\n$text", text.contains("Some Other Band - Tick Tock"))
+        assertTrue("owned track leaked into checklist", !text.contains("Nightcall"))
+        assertTrue("unsure track leaked into checklist", !text.contains("Hallelujah"))
+        assertTrue("Unknown Album should be omitted", !text.contains("Unknown Album"))
     }
 }

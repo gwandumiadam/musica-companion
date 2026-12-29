@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudDownload
@@ -80,6 +83,7 @@ fun AuditScreen(
     var filter by remember { mutableStateOf(Filter.ALL) }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<MatchResult?>(null) }
+    var showClearConfirm by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState()
 
     Scaffold(
@@ -96,7 +100,7 @@ fun AuditScreen(
                     IconButton(onClick = onImport, enabled = !busy) {
                         Icon(Icons.Outlined.CloudDownload, contentDescription = "Import Spotify library")
                     }
-                    IconButton(onClick = onClear, enabled = report != null) {
+                    IconButton(onClick = { showClearConfirm = true }, enabled = report != null && !busy) {
                         Icon(Icons.Outlined.Delete, contentDescription = "Clear library")
                     }
                 },
@@ -135,7 +139,7 @@ fun AuditScreen(
             )
 
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Filter.entries.forEach { item ->
@@ -181,6 +185,32 @@ fun AuditScreen(
                 }
             }
         }
+    }
+
+    if (showClearConfirm) {
+        AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            title = { Text("Clear Spotify library?") },
+            text = {
+                Text(
+                    "Removes your imported Spotify song list from this phone. " +
+                        "Local music files on your device are not touched.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearConfirm = false
+                        onClear()
+                    },
+                ) {
+                    Text("Clear", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearConfirm = false }) { Text("Cancel") }
+            },
+        )
     }
 
     selected?.let { result ->
