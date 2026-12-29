@@ -20,8 +20,16 @@ object LibraryImporter {
             .map { it.trim().trim('\uFEFF') }
             .filter { it.isNotBlank() && !it.startsWith('#') }
             .forEachIndexed { index, line ->
-                val fields = splitDelimited(line)
-                if (index == 0 && fields.any {
+                val hasDash = dash.containsMatchIn(line)
+                val sep: Char? = when {
+                    line.contains('\t') -> '\t'
+                    hasDash -> null // semicolons/commas inside "Artist - Title" belong to the title
+                    line.contains(',') -> ','
+                    line.contains(';') -> ';'
+                    else -> null
+                }
+                val fields = if (sep != null) parseDelimited(line, sep) else listOf(line)
+                if (index == 0 && fields.size >= 2 && fields.take(3).any {
                         it.equals("artist", true) || it.equals("title", true) || it.equals("track", true)
                     }
                 ) {
@@ -31,26 +39,21 @@ object LibraryImporter {
                 val artist: String
                 val title: String
                 val album: String
+                val dashMatch = if (hasDash) dash.find(line) else null
                 when {
-                    fields.size >= 2 && (line.contains('\t') || line.contains(';') || fields.size >= 3) -> {
+                    dashMatch != null -> {
+                        artist = unquote(line.substring(0, dashMatch.range.first))
+                        title = unquote(line.substring(dashMatch.range.last + 1))
+                        album = ""
+                    }
+                    fields.size >= 2 -> {
                         artist = fields[0]
                         title = fields[1]
                         album = fields.getOrNull(2).orEmpty()
                     }
-                    dash.containsMatchIn(line) -> {
-                        val m = dash.find(line)!!
-                        artist = line.substring(0, m.range.first).trim()
-                        title = line.substring(m.range.last + 1).trim()
-                        album = ""
-                    }
-                    fields.size == 2 -> {
-                        artist = fields[0]
-                        title = fields[1]
-                        album = ""
-                    }
                     else -> {
                         artist = "Unknown artist"
-                        title = line
+                        title = unquote(line)
                         album = ""
                     }
                 }
@@ -120,8 +123,10 @@ object LibraryImporter {
                 for (i in 0 until value.length()) walk(value.opt(i), out)
             }
             is JSONObject -> {
-                // Spotify Streaming_History_Audio_*.json
-                val histTitle = value.optString("master_metadata_track_name").takeIf { it.isNotBlank() }
+                // Spotify Streaming_History_Audio_*.json (skip rows with zero playback time).
+                val unplayed = value.has("ms_played") && value.optLong("ms_played", 0L) <= 0L
+                val histTitle = value.optString("master_metadata_track_name")
+                    .takeIf { it.isNotBlank() && !unplayed }
                 if (histTitle != null) {
                     val histArtist = value.optString("master_metadata_album_artist_name").ifBlank { "Unknown artist" }
                     val histAlbum = value.optString("master_metadata_album_album_name")
@@ -163,13 +168,34 @@ object LibraryImporter {
     private fun key(artist: String, title: String): String =
         "${Matcher.normalize(artist)}::${Matcher.normalize(title)}"
 
-    private fun splitDelimited(line: String): List<String> {
-        val sep = when {
-            line.contains('\t') -> "\t"
-            line.contains(';') -> ";"
-            line.contains(',') -> ","
-            else -> return listOf(line)
+    private fun unquote(s: String): String = s.trim().removeSurrounding("\"").trim()
+
+    /** Splits one delimited record respecting RFC 4180 double quotes and `""` escapes. */
+    private fun parseDelimited(line: String, sep: Char): List<String> {
+        val out = ArrayList<String>()
+        val sb = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '"' -> {
+                    if (inQuotes && i + 1 < line.length && line[i + 1] == '"') {
+                        sb.append('"')
+                        i++
+                    } else {
+                        inQuotes = !inQuotes
+                    }
+                }
+                c == sep && !inQuotes -> {
+                    out.add(sb.toString().trim())
+                    sb.setLength(0)
+                }
+                else -> sb.append(c)
+            }
+            i++
         }
-        return line.split(sep).map { it.trim().trim('"') }
+        out.add(sb.toString().trim())
+        return out
     }
 }

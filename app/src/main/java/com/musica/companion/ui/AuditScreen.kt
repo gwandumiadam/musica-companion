@@ -10,7 +10,6 @@ import android.provider.MediaStore
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,12 +26,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
@@ -55,10 +52,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,7 +79,8 @@ fun AuditScreen(
 ) {
     var filter by remember { mutableStateOf(Filter.ALL) }
     var query by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<MatchResult?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selected: MatchResult? = report?.results?.firstOrNull { it.track.id == selectedId }
     var showClearConfirm by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState()
 
@@ -179,7 +177,7 @@ fun AuditScreen(
 
                 LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                     items(rows, key = { it.track.id }) { result ->
-                        TrackRow(result, onClick = { selected = result })
+                        TrackRow(result, onClick = { selectedId = result.track.id })
                         HorizontalDivider()
                     }
                 }
@@ -215,10 +213,10 @@ fun AuditScreen(
 
     selected?.let { result ->
         ModalBottomSheet(
-            onDismissRequest = { selected = null },
+            onDismissRequest = { selectedId = null },
             sheetState = sheetState,
         ) {
-            TrackDetailSheet(result, onDismiss = { selected = null })
+            TrackDetailSheet(result, onDismiss = { selectedId = null })
         }
     }
 }

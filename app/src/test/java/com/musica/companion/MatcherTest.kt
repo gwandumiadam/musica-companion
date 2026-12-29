@@ -102,6 +102,14 @@ class MatcherTest {
     }
 
     @Test
+    fun editVersionIsNotTreatedAsIdenticalRecording() {
+        val a = track("Song", "Artist")
+        val edit = local("Song (Edit)", "Artist")
+        assertTrue("edit score ${Matcher.score(a, edit)}", Matcher.score(a, edit) < Matcher.OWNED_THRESHOLD)
+        assertEquals("mix edit version single album", Matcher.tokens("mix edit version single album").joinToString(" "))
+    }
+
+    @Test
     fun checklistIncludesOnlyMissingTracksAndAlbumNames() {
         val results = listOf(
             MatchResult(track("Nightcall", "Kavinsky", "OutRun"), MatchStatus.OWNED, 1.0),

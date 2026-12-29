@@ -20,20 +20,28 @@ object Matcher {
     const val OWNED_THRESHOLD = 0.84
     const val MAYBE_THRESHOLD = 0.68
 
+    // Filler words and guest-credit markers only; title words like mix/edit/version/single stay meaningful.
     private val noiseTokens = setOf(
         "the", "a", "an", "and", "of", "in", "on", "to", "for", "with",
-        "feat", "ft", "featuring", "versus", "vs",
-        "remaster", "remastered", "version", "edit", "mix", "radio",
-        "official", "video", "audio", "explicit", "clean", "single",
-        "album", "deluxe", "bonus", "track", "hd", "hq", "lyrics",
+        "feat", "ft", "featuring",
     )
 
-    private val bracketedNoise = Regex(
-        """\([^)]*\)|\[[^\]]*\]""",
-        RegexOption.IGNORE_CASE,
+    // Tags that describe packaging/metadata rather than a different recording.
+    private val metadataTags = setOf(
+        "remaster", "remastered", "remastering", "deluxe", "bonus", "track", "explicit", "clean",
+        "official", "video", "audio", "lyrics", "hd", "hq", "hi", "res", "lossless",
+        "edition", "anniversary", "expanded", "reissue", "version", "from",
     )
 
-    /** Lowercase, de-accent, strip common edition/noise suffixes and punctuation. */
+    private val bracketedNoise = Regex("""\(([^)]*)\)|\[([^\]]*)\]""", RegexOption.IGNORE_CASE)
+
+    private fun isMetadataOnlyBracket(inner: String): Boolean {
+        val words = inner.lowercase().split(Regex("[^a-z0-9]+")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return false
+        return words.all { it in metadataTags || it.matches(Regex("\\d{2,4}")) }
+    }
+
+    /** Lowercase, de-accent, strip edition packaging tags while keeping meaningful mix/edit/live tags. */
     fun normalize(input: String): String {
         val decomposed = Normalizer.normalize(input, Normalizer.Form.NFKD)
         val ascii = decomposed.replace(Regex("\\p{M}"), "")
@@ -41,8 +49,11 @@ object Matcher {
             .replace('&', ' ')
             .replace("feat.", " feat ")
             .replace("ft.", " ft ")
-        val cleaned = bracketedNoise.replace(ascii, " ")
-            .replace(Regex("[^a-z0-9\\s]"), " ")
+        val unbracketed = bracketedNoise.replace(ascii) { m ->
+            val inner = (m.groupValues[1].ifEmpty { m.groupValues[2] })
+            if (isMetadataOnlyBracket(inner)) " " else " $inner "
+        }
+        val cleaned = unbracketed.replace(Regex("[^a-z0-9\\s]"), " ")
         return cleaned.replace(Regex("\\s+"), " ").trim()
     }
 
@@ -93,13 +104,8 @@ object Matcher {
         val tokenScore = dice(ta, tb)
         val charScore = charSimilarity(a, b)
 
-        // Containment helps with "Song" vs "Song (Live at ...)", where bracketed
-        // noise was already stripped but extra words remain.
-        val containment = when {
-            ta.isNotEmpty() && tb.isNotEmpty() && (ta.containsAll(tb) || tb.containsAll(ta)) -> 0.12
-            else -> 0.0
-        }
-        return min(1.0, 0.62 * tokenScore + 0.38 * charScore + containment)
+        // No containment bonus: extra words like "Edit", "Live", "Remix" describe a different cut.
+        return min(1.0, 0.62 * tokenScore + 0.38 * charScore)
     }
 
     private fun splitArtists(value: String): List<String> =
@@ -164,11 +170,11 @@ object Matcher {
      */
     fun match(spotify: List<TrackRef>, local: List<LocalAudio>): List<MatchResult> {
         val index = HashMap<String, MutableList<Int>>()
-        val localTitleTokens = ArrayList<Set<String>>(local.size)
+        val localNormTitles = ArrayList<String>(local.size)
         for ((i, file) in local.withIndex()) {
-            val toks = tokens(normalize(file.title))
-            localTitleTokens.add(toks)
-            for (token in toks) {
+            val norm = normalize(file.title)
+            localNormTitles.add(norm)
+            for (token in tokens(norm)) {
                 index.getOrPut(token) { mutableListOf() }.add(i)
             }
         }
@@ -176,13 +182,20 @@ object Matcher {
         return spotify.map { track ->
             val trackTokens = tokens(normalize(track.title))
             val candidates = HashSet<Int>()
-            for (token in trackTokens) {
-                index[token]?.let { candidates.addAll(it) }
+            // Use rarest tokens first and skip very common words ("love", "night") once we have candidates.
+            val sortedTokens = trackTokens.filter { index.containsKey(it) }.sortedBy { index[it]!!.size }
+            var usedTokens = 0
+            for (token in sortedTokens) {
+                val postings = index[token]!!
+                if (candidates.isNotEmpty() && postings.size > 400) continue
+                candidates.addAll(postings)
+                usedTokens++
+                if (candidates.size >= 1_500 || usedTokens >= 4) break
             }
             // Fallback for CJK/identifier-only titles with no latin tokens.
             if (candidates.isEmpty() && local.isNotEmpty()) {
                 val exact = normalize(track.title)
-                local.indices.filter { normalize(local[it].title) == exact }.let { candidates.addAll(it) }
+                localNormTitles.forEachIndexed { idx, t -> if (t == exact) candidates.add(idx) }
             }
 
             var bestConfidence = 0.0

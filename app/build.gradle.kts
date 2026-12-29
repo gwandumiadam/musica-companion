@@ -12,8 +12,8 @@ android {
         applicationId = "com.musica.companion"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 4
+        versionName = "0.1.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -58,4 +58,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     testImplementation("junit:junit:4.13.2")
+    // Pure-JVM org.json implementation so importer JSON/ZIP parsers can run in local unit tests.
+    testImplementation("org.json:json:20240303")
 }

@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import com.musica.companion.data.AuditReport
 import com.musica.companion.data.LibraryImporter
 import com.musica.companion.data.LibraryRepository
@@ -44,6 +46,9 @@ class MusicaViewModel(app: Application) : AndroidViewModel(app) {
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
+    private var statusClearJob: Job? = null
+    private var lastKnownPermission: Boolean? = null
+
     var clientId: String
         get() = _state.value.clientId
         set(value) {
@@ -61,14 +66,46 @@ class MusicaViewModel(app: Application) : AndroidViewModel(app) {
             report = snapshot?.let { repo.audit(it, local) },
             permissionNeeded = !LocalMusicScanner.hasPermission(app),
         )
+        lastKnownPermission = LocalMusicScanner.hasPermission(app)
     }
 
-    /** Atomic read-modify-write; safe from both Main and IO threads. */
+    /** Atomic read-modify-write; safe from both Main and IO threads. Auto-expires idle status messages. */
     private fun setState(transform: (UiState) -> UiState) {
         _state.update(transform)
+        val current = _state.value
+        if (current.status != null && !current.busy) {
+            val message = current.status
+            statusClearJob?.cancel()
+            statusClearJob = viewModelScope.launch {
+                delay(STATUS_VISIBLE_MS)
+                _state.update { s ->
+                    if (s.status == message && !s.busy) s.copy(status = null) else s
+                }
+            }
+        }
+    }
+
+    /** Detects music permission being revoked in Android Settings while the app is away. */
+    fun checkPermissionOnForeground() {
+        val granted = LocalMusicScanner.hasPermission(getApplication<Application>())
+        val previous = lastKnownPermission
+        lastKnownPermission = granted
+        if (previous == true && !granted) {
+            setState {
+                it.copy(
+                    permissionNeeded = true,
+                    status = "Music access was turned off in Settings — allow access to scan local music",
+                )
+            }
+        }
+    }
+
+    fun reportStatus(message: String) {
+        setState { it.copy(status = message) }
     }
 
     fun onPermissionResult(granted: Boolean) {
+        lastKnownPermission = granted
         if (granted) {
             refreshLocal()
         } else {
@@ -128,7 +165,7 @@ class MusicaViewModel(app: Application) : AndroidViewModel(app) {
         prefs.edit()
             .putString("pkce_verifier", verifier)
             .putString("pkce_state", requestState)
-            .apply()
+            .commit()
         return SpotifyApi.authorizeUrl(id, verifier, requestState)
     }
 
@@ -254,4 +291,8 @@ class MusicaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun checklistText(): String = repo.exportChecklist(_state.value.report?.results.orEmpty())
+
+    companion object {
+        private const val STATUS_VISIBLE_MS = 10_000L
+    }
 }

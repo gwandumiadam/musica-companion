@@ -142,8 +142,8 @@ data class AuditReport(
     val importedAt: Long,
     val sourceLabel: String,
 ) {
-    val owned: Int get() = results.count { it.status == MatchStatus.OWNED }
-    val maybe: Int get() = results.count { it.status == MatchStatus.MAYBE }
-    val missing: Int get() = results.count { it.status == MatchStatus.MISSING }
-    val coverage: Float get() = if (results.isEmpty()) 0f else owned.toFloat() / results.size
+    val owned: Int = results.count { it.status == MatchStatus.OWNED }
+    val maybe: Int = results.count { it.status == MatchStatus.MAYBE }
+    val missing: Int = results.count { it.status == MatchStatus.MISSING }
+    val coverage: Float = if (results.isEmpty()) 0f else owned.toFloat() / results.size
 }

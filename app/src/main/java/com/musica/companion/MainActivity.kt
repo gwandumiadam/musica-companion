@@ -1,31 +1,38 @@
 package com.musica.companion
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.musica.companion.data.LocalMusicScanner
 import com.musica.companion.ui.AuditScreen
 import com.musica.companion.ui.ImportSheet
 import com.musica.companion.ui.theme.MusicaTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
 
     private lateinit var vm: MusicaViewModel
+    private var permissionRequested = false
 
     private val audioPermission = if (Build.VERSION.SDK_INT >= 33) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -42,7 +49,12 @@ class MainActivity : ComponentActivity() {
     ) { uri ->
         if (uri != null) {
             val name = displayName(uri) ?: "import.txt"
-            contentResolver.openInputStream(uri)?.let { vm.importFile(name, it) }
+            val stream = runCatching { contentResolver.openInputStream(uri) }.getOrNull()
+            if (stream != null) {
+                vm.importFile(name, stream)
+            } else {
+                vm.reportStatus("Could not open $name")
+            }
         }
     }
 
@@ -50,21 +62,42 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri != null) {
-            contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(vm.checklistText().toByteArray(Charsets.UTF_8))
+            lifecycleScope.launch {
+                val error = withContext(Dispatchers.IO) {
+                    try {
+                        contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(vm.checklistText().toByteArray(Charsets.UTF_8))
+                            out.flush()
+                        } ?: throw java.io.IOException("Could not open destination file")
+                        null
+                    } catch (e: Exception) {
+                        e.message ?: e.javaClass.simpleName
+                    }
+                }
+                if (error == null) {
+                    Toast.makeText(this@MainActivity, "Checklist saved", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Could not save checklist: $error",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
             }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        permissionRequested = savedInstanceState?.getBoolean("permission_requested") ?: false
         vm = ViewModelProvider(this)[MusicaViewModel::class.java]
         handleRedirect(intent.data)
 
         setContent {
             MusicaTheme {
                 val state by vm.state.collectAsState()
-                var showImport by remember { mutableStateOf(false) }
+                var showImport by rememberSaveable { mutableStateOf(false) }
 
                 AuditScreen(
                     report = state.report,
@@ -81,17 +114,22 @@ class MainActivity : ComponentActivity() {
                 if (showImport) {
                     ImportSheet(
                         clientId = state.clientId,
+                        busy = state.busy,
+                        statusMessage = state.status,
                         onClientIdChange = { vm.clientId = it },
                         onConnectSpotify = {
                             showImport = false
                             val url = vm.beginSpotifySignIn()
                             if (url != null) {
-                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                try {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                } catch (_: ActivityNotFoundException) {
+                                    vm.reportStatus("No browser app found to open Spotify sign-in")
+                                }
                             }
                         },
                         onPickFile = { openDocument.launch(arrayOf("*/*")) },
                         onPasteText = { text ->
-                            showImport = false
                             vm.importText(text)
                         },
                         onDismiss = { showImport = false },
@@ -100,10 +138,12 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        var permissionRequested = false
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 vm.state.collect { state ->
+                    if (LocalMusicScanner.hasPermission(this@MainActivity)) {
+                        permissionRequested = false
+                    }
                     if (state.permissionNeeded && !permissionRequested) {
                         permissionRequested = true
                         requestPermission.launch(audioPermission)
@@ -111,6 +151,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::vm.isInitialized) vm.checkPermissionOnForeground()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("permission_requested", permissionRequested)
     }
 
     override fun onNewIntent(intent: Intent) {

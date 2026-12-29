@@ -1,16 +1,21 @@
 package com.musica.companion.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -21,15 +26,12 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import android.content.Intent
-import android.net.Uri
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,14 +42,20 @@ fun ImportSheet(
     onPickFile: () -> Unit,
     onPasteText: (String) -> Unit,
     onDismiss: () -> Unit,
+    busy: Boolean = false,
+    statusMessage: String? = null,
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var pasted by remember { mutableStateOf("") }
+    var pasted by rememberSaveable { mutableStateOf("") }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(horizontal = 20.dp),
         ) {
             Text("Import your Spotify library", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
@@ -56,6 +64,24 @@ fun ImportSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (!statusMessage.isNullOrBlank() || busy) {
+                Spacer(Modifier.height(10.dp))
+                if (busy) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                }
+                if (!statusMessage.isNullOrBlank()) {
+                    Text(
+                        statusMessage,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (statusMessage.contains("failed", true) || statusMessage.contains("No tracks", true) || statusMessage.contains("Could not", true)) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    )
+                }
+            }
             Spacer(Modifier.height(16.dp))
 
             Text("1 · Connect Spotify (best: Liked Songs, albums & playlists)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -74,11 +100,15 @@ fun ImportSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton(onClick = {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://developer.spotify.com/dashboard")))
+                try {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://developer.spotify.com/dashboard")))
+                } catch (_: ActivityNotFoundException) {
+                    Toast.makeText(context, "No browser app found", Toast.LENGTH_SHORT).show()
+                }
             }) { Text("Open Spotify Developer Dashboard") }
             Button(
                 onClick = onConnectSpotify,
-                enabled = clientId.isNotBlank(),
+                enabled = clientId.isNotBlank() && !busy,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Authorize Spotify (read-only)") }
 
@@ -94,7 +124,7 @@ fun ImportSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onPickFile, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onPickFile, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                 Text("Choose ZIP / JSON / CSV / TXT")
             }
 
@@ -112,8 +142,8 @@ fun ImportSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedButton(
-                onClick = { onPasteText(pasted); pasted = "" },
-                enabled = pasted.isNotBlank(),
+                onClick = { onPasteText(pasted) },
+                enabled = pasted.isNotBlank() && !busy,
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Import pasted list") }
             Spacer(Modifier.height(24.dp))
